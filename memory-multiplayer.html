@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Memory Spiel mit Spielerwahl</title>
+<style>
+  body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background: linear-gradient(135deg, #89f7fe 0%, #66a6ff 100%);
+    margin: 0;
+    padding: 20px;
+    color: #222;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  h1 {
+    margin-bottom: 10px;
+  }
+  #setup, #gameContainer {
+    background: white;
+    border-radius: 12px;
+    padding: 20px 30px;
+    box-shadow: 0 4px 10px rgb(0 0 0 / 0.15);
+    width: 560px;
+    max-width: 95vw;
+    margin-top: 20px;
+  }
+  #playerInputs {
+    margin-top: 15px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  input[type="text"], select {
+    padding: 8px 12px;
+    font-size: 16px;
+    border: 2px solid #2196f3;
+    border-radius: 6px;
+    outline-offset: 2px;
+    outline-color: #90caf9;
+  }
+  button {
+    margin-top: 20px;
+    background-color: #2196f3;
+    color: white;
+    font-size: 18px;
+    border: none;
+    border-radius: 30px;
+    padding: 12px 30px;
+    cursor: pointer;
+    box-shadow: 0 5px 10px rgb(33 150 243 / 0.6);
+    transition: background-color 0.3s ease;
+  }
+  button:hover {
+    background-color: #1565c0;
+  }
+  #scoreboard {
+    margin-bottom: 15px;
+    display: flex;
+    gap: 20px;
+    font-weight: 700;
+    font-size: 18px;
+    flex-wrap: wrap;
+  }
+  #currentPlayer {
+    margin-bottom: 20px;
+    font-size: 20px;
+    font-weight: 800;
+    color: #ff5722;
+  }
+  #gameBoard {
+    width: 520px;
+    display: grid;
+    grid-template-columns: repeat(6, 80px);
+    grid-template-rows: repeat(4, 80px);
+    gap: 12px;
+    perspective: 800px;
+  }
+  .card {
+    width: 80px;
+    height: 80px;
+    background-color: #fff;
+    border-radius: 12px;
+    cursor: pointer;
+    position: relative;
+    box-shadow: 0 4px 8px rgb(0 0 0 / 0.2);
+    transform-style: preserve-3d;
+    transition: transform 0.4s;
+  }
+  .card.flipped {
+    transform: rotateY(180deg);
+    cursor: default;
+  }
+  .card.matched {
+    cursor: default;
+    box-shadow: 0 0 10px 3px #4caf50;
+  }
+  .card .front, .card .back {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    border-radius: 12px;
+    backface-visibility: hidden;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-size: 36px;
+  }
+  .card .front {
+    background-color: #4caf50;
+    color: white;
+    transform: rotateY(180deg);
+  }
+  .card .back {
+    background-color: #2196f3;
+    color: white;
+  }
+  #message {
+    margin-top: 20px;
+    font-size: 18px;
+    font-weight: 600;
+    min-height: 24px;
+  }
+  button#restartBtn {
+    margin-top: 30px;
+    padding: 12px 28px;
+    font-size: 18px;
+    background-color: #ff5722;
+    border: none;
+    border-radius: 25px;
+    color: white;
+    cursor: pointer;
+    box-shadow: 0 5px 10px rgb(255 87 34 / 0.6);
+    transition: background-color 0.3s ease;
+  }
+  button#restartBtn:hover {
+    background-color: #e64a19;
+  }
+</style>
+</head>
+<body>
+
+<h1>Memory Spiel mit Spielerwahl</h1>
+
+<div id="setup">
+  <label for="playerCount">Anzahl Spieler:</label>
+  <select id="playerCount" name="playerCount">
+    <option value="1" selected>1 Spieler</option>
+    <option value="2">2 Spieler</option>
+    <option value="3">3 Spieler</option>
+    <option value="4">4 Spieler</option>
+  </select>
+
+  <div id="playerInputs">
+    <input type="text" placeholder="Spieler 1 Name" value="Spieler 1" />
+  </div>
+
+  <button id="startGameBtn">Spiel starten</button>
+</div>
+
+<div id="gameContainer" style="display:none;">
+  <div id="scoreboard"></div>
+  <div id="currentPlayer"></div>
+  <div id="gameBoard"></div>
+  <div id="message"></div>
+  <button id="restartBtn" style="display:none;">Neu starten</button>
+</div>
+
+<script>
+  const setupDiv = document.getElementById('setup');
+  const playerCountSelect = document.getElementById('playerCount');
+  const playerInputsDiv = document.getElementById('playerInputs');
+  const startGameBtn = document.getElementById('startGameBtn');
+
+  const gameContainer = document.getElementById('gameContainer');
+  const scoreboardDiv = document.getElementById('scoreboard');
+  const currentPlayerEl = document.getElementById('currentPlayer');
+  const gameBoard = document.getElementById('gameBoard');
+  const messageEl = document.getElementById('message');
+  const restartBtn = document.getElementById('restartBtn');
+
+  const totalPairs = 12;
+  const symbols = ['🍎','🍌','🍇','🍒','🍉','🥝','🍍','🍓','🥥','🍑','🍋','🍈'];
+
+  let players = [];
+  let cards = [];
+  let firstCard = null;
+  let secondCard = null;
+  let lockBoard = false;
+  let matchedPairs = 0;
+  let currentPlayerIndex = 0;
+
+  // Erstelle Eingabefelder für Spielernamen dynamisch
+  function updatePlayerInputs() {
+    let count = parseInt(playerCountSelect.value);
+    playerInputsDiv.innerHTML = '';
+    for(let i=1; i<=count; i++) {
+      let input = document.createElement('input');
+      input.type = 'text';
+      input.placeholder = `Spieler ${i} Name`;
+      input.value = `Spieler ${i}`;
+      playerInputsDiv.appendChild(input);
+    }
+  }
+
+  playerCountSelect.addEventListener('change', updatePlayerInputs);
+  updatePlayerInputs();
+
+  startGameBtn.addEventListener('click', () => {
+    let count = parseInt(playerCountSelect.value);
+    players = [];
+    let inputs = playerInputsDiv.querySelectorAll('input');
+    for(let i=0; i<count; i++) {
+      let name = inputs[i].value.trim();
+      if(name === '') name = `Spieler ${i+1}`;
+      players.push({name: name, score:0});
+    }
+    startGame();
+  });
+
+  function shuffle(array) {
+    for(let i=array.length-1; i>0; i--) {
+      const j = Math.floor(Math.random()*(i+1));
+      [array[i], array[j]] = [array[j], array[i]];
+    }
+    return array;
+  }
+
+  function startGame() {
+    setupDiv.style.display = 'none';
+    gameContainer.style.display = 'block';
+    resetGame();
+  }
+
+  function resetGame() {
+    gameBoard.innerHTML = '';
+    scoreboardDiv.innerHTML = '';
+    firstCard = null;
+    secondCard = null;
+    lockBoard = false;
+    matchedPairs = 0;
+    currentPlayerIndex = 0;
+    players.forEach(p => p.score = 0);
+    updateScoreboard();
+    updateCurrentPlayer();
+    messageEl.textContent = '';
+    restartBtn.style.display = 'none';
+
+    // Karten vorbereiten und mischen
+    let cardSymbols = [...symbols, ...symbols];
+    shuffle(cardSymbols);
+
+    cards = [];
+
+    for(let i=0; i<cardSymbols.length; i++) {
+      const card = document.createElement('div');
+      card.classList.add('card');
+      card.dataset.symbol = cardSymbols[i];
+      card.dataset.index = i;
+
+      card.innerHTML = `
+        <div class="front">${cardSymbols[i]}</div>
+        <div class="back">?</div>
+      `;
+
+      card.addEventListener('click', () => onCardClick(card));
+      cards.push(card);
+      gameBoard.appendChild(card);
+    }
+  }
+
+  function updateScoreboard() {
+    scoreboardDiv.innerHTML = '';
+    players.forEach((p,i) => {
+      const span = document.createElement('div');
+      span.textContent = `${p.name}: ${p.score}`;
+      if(i === currentPlayerIndex) {
+        span.style.fontWeight = '900';
+        span.style.color = '#ff5722';
+      }
+      scoreboardDiv.appendChild(span);
+    });
+  }
+
+  function updateCurrentPlayer() {
+    currentPlayerEl.textContent = `Aktueller Spieler: ${players[currentPlayerIndex].name}`;
+  }
+
+  function onCardClick(card) {
+    if(lockBoard) return;
+    if(card.classList.contains('flipped') || card.classList.contains('matched')) return;
+
+    card.classList.add('flipped');
+
+    if(!firstCard) {
+      firstCard = card;
+      return;
+    }
+
+    secondCard = card;
+    lockBoard = true;
+
+    checkMatch();
+  }
+
+  function checkMatch() {
+    if(firstCard.dataset.symbol === secondCard.dataset.symbol) {
+      // Paar gefunden
+      firstCard.classList.add('matched');
+      secondCard.classList.add('matched');
+      players[currentPlayerIndex].score++;
+      updateScoreboard();
+      matchedPairs++;
+
+      messageEl.textContent = `${players[currentPlayerIndex].name} hat ein Paar gefunden und darf nochmal spielen!`;
+
+      resetTurn(true);
+
+      if(matchedPairs === totalPairs) {
+        // Spielende
+        let maxScore = Math.max(...players.map(p => p.score));
+        let winners = players.filter(p => p.score === maxScore);
+        messageEl.textContent = winners.length > 1 
+          ? `Unentschieden zwischen ${winners.map(w => w.name).join(' und ')} mit ${maxScore} Paaren!`
+          : `Spiel vorbei! ${winners[0].name} gewinnt mit ${maxScore} Paaren!`;
+        restartBtn.style.display = 'inline-block';
+      }
+    } else {
+      // Kein Paar
+      messageEl.textContent = `Kein Paar. Nächster Spieler ist dran.`;
+      setTimeout(() => {
+        firstCard.classList.remove('flipped');
+        secondCard.classList.remove('flipped');
+        resetTurn(false);
+      }, 1000);
+    }
+  }
+
+  function resetTurn(foundPair) {
+    firstCard = null;
+    secondCard = null;
+    lockBoard = false;
+    if(!foundPair) {
+      currentPlayerIndex = (currentPlayerIndex + 1) % players.length;
+      updateCurrentPlayer();
+      updateScoreboard();
+    }
+  }
+
+  restartBtn.onclick = () => {
+    setupDiv.style.display = 'block';
+    gameContainer.style.display = 'none';
+  };
+
+</script>
+
+</body>
+</html>
